@@ -182,3 +182,15 @@ func TestValidStatusAndType(t *testing.T) {
 		t.Error("status/type validation wrong")
 	}
 }
+
+func TestSetSectionDemotesSubHeadings(t *testing.T) {
+	tk := Task{Body: "## Log\n- x\n"}
+	tk.SetSection("Summary", "## What shipped\n- the thing\n\n## Follow-ups\n- none")
+	got := tk.Section("Summary")
+	if !strings.Contains(got, "### What shipped") || !strings.Contains(got, "### Follow-ups\n- none") {
+		t.Fatalf("summary %q\nbody %q", got, tk.Body)
+	}
+	if tk.Section("Log") != "- x" {
+		t.Fatalf("log damaged: %q", tk.Body)
+	}
+}

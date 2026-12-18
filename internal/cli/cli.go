@@ -346,7 +346,9 @@ func (a *app) cmdRelease(args []string) error {
 	if err := need(pos, 1, "release <id> [--force]"); err != nil {
 		return err
 	}
-	return a.tr.Release(pos[0], a.caller(pos[0], *force))
+	ws, err := a.tr.Release(pos[0], a.caller(pos[0], *force))
+	a.warn(ws)
+	return err
 }
 
 var statusOf = map[string]string{"done": "done", "park": "parked", "drop": "dropped"}

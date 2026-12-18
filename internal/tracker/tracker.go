@@ -4,10 +4,12 @@
 package tracker
 
 import (
+	"context"
 	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -202,7 +204,8 @@ func (tr *Tracker) Add(in AddInput, c Caller) (task.Task, []string, error) {
 			return err
 		}
 		out = t
-		return tr.Store.Commit(id + ": add")
+		warnings = append(warnings, tr.commit(id+": add")...)
+		return nil
 	})
 	return out, warnings, err
 }
@@ -214,10 +217,22 @@ func (tr *Tracker) pushIfFlagged(t *task.Task) []string {
 	if !t.Jira || err != nil || proj.Jira == nil {
 		return nil
 	}
-	return tr.push(t, proj)
+	w, _ := tr.push(t, proj)
+	return w
 }
 
-func (tr *Tracker) push(t *task.Task, proj config.Project) []string {
+// commit records the write in git. The file is already saved, so a failed
+// commit is a warning: the next successful commit picks the change up.
+func (tr *Tracker) commit(msg string) []string {
+	if err := tr.Store.Commit(msg); err != nil {
+		return []string{"saved; git commit failed: " + err.Error()}
+	}
+	return nil
+}
+
+// push sends t to Jira; failure marks it pending and is returned as both a
+// warning and the error.
+func (tr *Tracker) push(t *task.Task, proj config.Project) ([]string, error) {
 	var warnings []string
 	var parent *task.Task
 	if t.Parent != "" {
@@ -233,13 +248,13 @@ func (tr *Tracker) push(t *task.Task, proj config.Project) []string {
 	}
 	if err != nil {
 		t.JiraPending = true
-		return append(warnings, "jira push failed: "+err.Error())
+		return append(warnings, "jira push failed: "+err.Error()), err
 	}
 	t.JiraPending = false
 	if t.Type == "task" && t.Parent != "" && (parent == nil || parent.JiraKey == "") {
 		warnings = append(warnings, fmt.Sprintf("parent %s not in Jira yet; pushed without link", t.Parent))
 	}
-	return warnings
+	return warnings, nil
 }
 
 // Get returns an item and its direct children.
@@ -387,11 +402,12 @@ func (tr *Tracker) Push(id string) ([]string, error) {
 		if !t.Jira {
 			return fmt.Errorf("%s is not flagged for jira; set jira: true first", id)
 		}
-		warnings = tr.push(&t, proj)
+		warnings, _ = tr.push(&t, proj)
 		if err := tr.Store.Write(&t); err != nil {
 			return err
 		}
-		return tr.Store.Commit(id + ": push")
+		warnings = append(warnings, tr.commit(id+": push")...)
+		return nil
 	})
 	return warnings, err
 }
@@ -415,18 +431,31 @@ func (tr *Tracker) Sync() ([]string, error) {
 		for i := range pending {
 			t := &pending[i]
 			proj, err := tr.Cfg.Project(t.Project)
+			var pushErr error
 			if err != nil || proj.Jira == nil || !t.Jira {
 				t.JiraPending = false
 			} else {
-				for _, w := range tr.push(t, proj) {
+				var ws []string
+				ws, pushErr = tr.push(t, proj)
+				for _, w := range ws {
 					warnings = append(warnings, t.ID+": "+w)
 				}
 			}
 			if err := tr.Store.Write(t); err != nil {
 				return err
 			}
+			// Jira unreachable: the rest would only time out one by one
+			// while holding the lock. They stay pending for the next sync.
+			var ne net.Error
+			if errors.As(pushErr, &ne) || errors.Is(pushErr, context.DeadlineExceeded) {
+				if left := len(pending) - i - 1; left > 0 {
+					warnings = append(warnings, fmt.Sprintf("jira unreachable; %d more left pending", left))
+				}
+				break
+			}
 		}
-		return tr.Store.Commit("sync")
+		warnings = append(warnings, tr.commit("sync")...)
+		return nil
 	})
 	return warnings, err
 }

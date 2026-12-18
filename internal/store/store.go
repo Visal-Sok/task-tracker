@@ -6,12 +6,17 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 
 	"tt/internal/task"
 )
+
+// idRe is a valid id; checking it keeps an id from naming a path outside
+// the data root.
+var idRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*-[0-9]+$`)
 
 // Store is the data root.
 type Store struct {
@@ -127,7 +132,7 @@ func Less(a, b string) bool {
 // Get finds an item by id in its project's tasks and archive.
 func (s Store) Get(id string) (task.Task, error) {
 	project, n := SplitID(id)
-	if n < 0 {
+	if n < 0 || !idRe.MatchString(id) {
 		return task.Task{}, fmt.Errorf("bad id %q: want <project>-<n>", id)
 	}
 	tasks, _, err := s.All(project)

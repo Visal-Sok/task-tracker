@@ -384,14 +384,15 @@ func (s *server) releaseTask(_ context.Context, req *mcp.CallToolRequest, in Rel
 	if err != nil {
 		return nil, TaskResult{}, err
 	}
-	if err := tr.Release(in.ID, caller(req, in.ClaimID, in.Force)); err != nil {
+	ws, err := tr.Release(in.ID, caller(req, in.ClaimID, in.Force))
+	if err != nil {
 		return nil, TaskResult{}, err
 	}
 	t, err := tr.Store.Get(in.ID)
 	if err != nil {
 		return nil, TaskResult{}, err
 	}
-	return nil, TaskResult{Task: view(t)}, nil
+	return nil, TaskResult{Task: view(t), Warnings: ws}, nil
 }
 
 // UpdateInput is update_task's input.

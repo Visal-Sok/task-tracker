@@ -73,7 +73,8 @@ func (tr *Tracker) Claim(id string, c Caller) (string, []string, error) {
 		if err := tr.Store.Write(&t); err != nil {
 			return err
 		}
-		return tr.Store.Commit(id + ": claim")
+		warnings = append(warnings, tr.commit(id+": claim")...)
+		return nil
 	})
 	if err != nil {
 		return "", nil, err
@@ -82,8 +83,9 @@ func (tr *Tracker) Claim(id string, c Caller) (string, []string, error) {
 }
 
 // Release frees a claim and puts the item back to todo.
-func (tr *Tracker) Release(id string, c Caller) error {
-	return tr.Store.Locked(func() error {
+func (tr *Tracker) Release(id string, c Caller) ([]string, error) {
+	var warnings []string
+	err := tr.Store.Locked(func() error {
 		t, err := tr.Store.Get(id)
 		if err != nil {
 			return err
@@ -101,10 +103,12 @@ func (tr *Tracker) Release(id string, c Caller) error {
 		t.ClaimedBy, t.ClaimedAt = "", ""
 		t.Status = "todo"
 		t.AppendLog(tr.today(), text, actor(c))
-		tr.pushIfFlagged(&t)
+		warnings = tr.pushIfFlagged(&t)
 		if err := tr.Store.Write(&t); err != nil {
 			return err
 		}
-		return tr.Store.Commit(id + ": release")
+		warnings = append(warnings, tr.commit(id+": release")...)
+		return nil
 	})
+	return warnings, err
 }

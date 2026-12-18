@@ -165,7 +165,8 @@ func (tr *Tracker) Update(in UpdateInput, c Caller) (task.Task, []string, error)
 			return err
 		}
 		out = t
-		return tr.Store.Commit(t.ID + ": " + action)
+		warnings = append(warnings, tr.commit(t.ID+": "+action)...)
+		return nil
 	})
 	return out, warnings, err
 }
@@ -244,8 +245,18 @@ func (tr *Tracker) ArchiveStale(project string, olderThan time.Duration) (int, e
 				len(t.Finished) < 7 || t.Finished >= cutoff {
 				continue
 			}
+			kids := descendants(all, t.ID)
+			open := false
+			for _, d := range kids {
+				if d.Status == "todo" || d.Status == "doing" {
+					open = true
+				}
+			}
+			if open {
+				continue // archiving would bury live subtasks
+			}
 			month := t.Finished[:7]
-			for _, d := range descendants(all, t.ID) {
+			for _, d := range kids {
 				if !store.IsArchived(d) {
 					if err := tr.Store.MoveToArchive(&d, month); err != nil {
 						return err

@@ -246,7 +246,13 @@ func (t Task) Section(name string) string {
 // goes before Summary or Log; a new Summary before Log; otherwise at the end.
 func (t *Task) SetSection(name, text string) {
 	lines := bodyLines(t.Body)
-	block := append([]string{"## " + name}, bodyLines(strings.TrimSpace(text)+"\n")...)
+	block := []string{"## " + name}
+	for _, l := range bodyLines(strings.TrimSpace(text) + "\n") {
+		if strings.HasPrefix(l, "## ") {
+			l = "#" + l // a "## " line would end the section; keep it as a sub-heading
+		}
+		block = append(block, l)
+	}
 	if s, e := sectionBounds(lines, name); s >= 0 {
 		if e < len(lines) {
 			block = append(block, "")

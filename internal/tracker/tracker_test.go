@@ -2,6 +2,7 @@ package tracker
 
 import (
 	"errors"
+	"fmt"
 	"math/rand"
 	"os"
 	"os/exec"
@@ -279,10 +280,10 @@ func TestReleaseBackToTodo(t *testing.T) {
 	tr, _ := setup(t)
 	tk := add(t, tr, AddInput{Title: "x"})
 	id, _, _ := tr.Claim(tk.ID, Caller{Name: "claude"})
-	if err := tr.Release(tk.ID, Caller{Name: "agy"}); err == nil {
+	if _, err := tr.Release(tk.ID, Caller{Name: "agy"}); err == nil {
 		t.Fatal("release by other should fail")
 	}
-	if err := tr.Release(tk.ID, Caller{ClaimID: id}); err != nil {
+	if _, err := tr.Release(tk.ID, Caller{ClaimID: id}); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := tr.Store.Get(tk.ID)
@@ -290,7 +291,7 @@ func TestReleaseBackToTodo(t *testing.T) {
 		t.Fatalf("after release %+v", got)
 	}
 	id2, _, _ := tr.Claim(tk.ID, Caller{Name: "claude"})
-	if err := tr.Release(tk.ID, Caller{Name: "you", Force: true}); err != nil || id2 == "" {
+	if _, err := tr.Release(tk.ID, Caller{Name: "you", Force: true}); err != nil || id2 == "" {
 		t.Fatalf("forced release: %v", err)
 	}
 }
@@ -572,5 +573,78 @@ func TestTaskUnderKeylessEpicWarns(t *testing.T) {
 	_, warns, err := tr.Add(AddInput{Title: "t", Project: "wms", Parent: e.ID, Jira: true}, Caller{})
 	if err != nil || len(warns) != 1 || warns[0] != "parent "+e.ID+" not in Jira yet; pushed without link" {
 		t.Fatalf("warns %v %v", warns, err)
+	}
+}
+
+func TestEpicSummaryWithSubHeadingsCloses(t *testing.T) {
+	tr, _ := setup(t)
+	e := add(t, tr, AddInput{Title: "Epic", Type: "epic"})
+	got, _, err := tr.Update(UpdateInput{ID: e.ID, Status: str("done"), Summary: str("## What shipped\n- it\n\n## Follow-ups\n- none")}, Caller{})
+	if err != nil || !strings.Contains(got.Section("Summary"), "### Follow-ups") {
+		t.Fatalf("%v %q", err, got.Body)
+	}
+}
+
+func TestCommitFailureIsWarningNotError(t *testing.T) {
+	tr, _ := setup(t)
+	tk := add(t, tr, AddInput{Title: "x"})
+	lock := filepath.Join(tr.Store.Root, ".git", "index.lock")
+	os.WriteFile(lock, nil, 0o644)
+	id, warns, err := tr.Claim(tk.ID, Caller{Name: "claude"})
+	if err != nil || id == "" {
+		t.Fatalf("claim after write must succeed: %q %v", id, err)
+	}
+	if len(warns) != 1 || !strings.HasPrefix(warns[0], "saved; git commit failed:") {
+		t.Fatalf("warns %v", warns)
+	}
+	if got, _ := tr.Store.Get(tk.ID); got.ClaimedBy != id {
+		t.Fatalf("claim not on disk: %+v", got)
+	}
+	if w, err := tr.Release(tk.ID, Caller{ClaimID: id}); err != nil || len(w) != 1 {
+		t.Fatalf("release %v %v", w, err)
+	}
+	os.Remove(lock)
+	tr.Update(UpdateInput{ID: tk.ID, Note: "later"}, Caller{})
+	if st, _ := exec.Command("git", "-C", tr.Store.Root, "status", "--porcelain").Output(); len(st) != 0 {
+		t.Fatalf("next commit did not pick up the change: %s", st)
+	}
+}
+
+func TestArchiveStaleKeepsTasksWithOpenSubtasks(t *testing.T) {
+	tr, _ := setup(t)
+	parent := add(t, tr, AddInput{Title: "parent"})
+	add(t, tr, AddInput{Title: "open sub", Parent: parent.ID})
+	tr.Update(UpdateInput{ID: parent.ID, Status: str("done")}, Caller{})
+	x, _ := tr.Store.Get(parent.ID)
+	x.Finished = "2026-10-01"
+	tr.Store.Write(&x)
+	if n, err := tr.ArchiveStale("wms", 30*24*time.Hour); err != nil || n != 0 {
+		t.Fatalf("archived %d %v", n, err)
+	}
+}
+
+type netErr struct{}
+
+func (netErr) Error() string   { return "dial tcp: i/o timeout" }
+func (netErr) Timeout() bool   { return true }
+func (netErr) Temporary() bool { return true }
+
+func TestSyncStopsAfterNetworkFailure(t *testing.T) {
+	tr, fj := setup(t)
+	fj.fail = errors.New("down")
+	for _, title := range []string{"a", "b", "c"} {
+		tr.Add(AddInput{Title: title, Project: "wms", Jira: true}, Caller{})
+	}
+	fj.calls = nil
+	fj.fail = fmt.Errorf("post: %w", netErr{})
+	warns, err := tr.Sync()
+	if err != nil || len(fj.calls) != 1 {
+		t.Fatalf("calls %v warns %v err %v", fj.calls, warns, err)
+	}
+	all, _, _ := tr.Store.All("wms")
+	for _, x := range all {
+		if !x.JiraPending {
+			t.Fatalf("%s lost pending", x.ID)
+		}
 	}
 }

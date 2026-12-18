@@ -59,30 +59,49 @@ type Hit struct {
 }
 
 // Search scores a case-insensitive substring: 10 per title hit, 5 per tag
-// containing it, 1 per body hit. Zero scores are dropped; results sort by
+// containing it, 1 per body hit. Zero scores are dropped. Any title hit
+// ranks above any tag-only hit, which ranks above body-only hits; then
 // score, then id.
 func Search(tasks []task.Task, query string) []Hit {
 	q := strings.ToLower(strings.TrimSpace(query))
 	if q == "" {
 		return nil
 	}
-	var hits []Hit
+	type ranked struct {
+		hit              Hit
+		title, tag, body int
+	}
+	var rs []ranked
 	for _, t := range tasks {
-		score := 10*strings.Count(strings.ToLower(t.Title), q) + strings.Count(strings.ToLower(t.Body), q)
+		r := ranked{title: strings.Count(strings.ToLower(t.Title), q), body: strings.Count(strings.ToLower(t.Body), q)}
 		for _, tag := range t.Tags {
 			if strings.Contains(strings.ToLower(tag), q) {
-				score += 5
+				r.tag++
 			}
 		}
-		if score > 0 {
-			hits = append(hits, Hit{Task: t, Score: score})
+		if score := 10*r.title + 5*r.tag + r.body; score > 0 {
+			r.hit = Hit{Task: t, Score: score}
+			rs = append(rs, r)
 		}
 	}
-	sort.SliceStable(hits, func(i, j int) bool {
-		if hits[i].Score != hits[j].Score {
-			return hits[i].Score > hits[j].Score
+	// Title hits rank above tag hits, which rank above body hits, however
+	// many body hits there are; score breaks ties within a rank.
+	sort.SliceStable(rs, func(i, j int) bool {
+		a, b := rs[i], rs[j]
+		if (a.title > 0) != (b.title > 0) {
+			return a.title > 0
 		}
-		return Less(hits[i].Task.ID, hits[j].Task.ID)
+		if (a.tag > 0) != (b.tag > 0) {
+			return a.tag > 0
+		}
+		if a.hit.Score != b.hit.Score {
+			return a.hit.Score > b.hit.Score
+		}
+		return Less(a.hit.Task.ID, b.hit.Task.ID)
 	})
+	hits := make([]Hit, len(rs))
+	for i, r := range rs {
+		hits[i] = r.hit
+	}
 	return hits
 }

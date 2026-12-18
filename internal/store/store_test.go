@@ -268,3 +268,23 @@ func TestSearchRanksTitleAboveBody(t *testing.T) {
 		t.Fatalf("order = %+v", hits)
 	}
 }
+
+func TestGetRejectsPathLikeIDs(t *testing.T) {
+	s := newStore(t)
+	writeRaw(t, filepath.Join(filepath.Dir(s.Root), "x", "tasks", "x-1-evil.md"), string(mk("x-1", "evil").Marshal()))
+	for _, id := range []string{"../x-1", "wms/../x-1", "WMS-1", "-1"} {
+		if _, err := s.Get(id); err == nil || !strings.Contains(err.Error(), "bad id") {
+			t.Errorf("Get(%q) err = %v", id, err)
+		}
+	}
+}
+
+func TestSearchTitleHitBeatsManyBodyHits(t *testing.T) {
+	tasks := []task.Task{
+		{ID: "wms-1", Title: "x", Body: strings.Repeat("odoo ", 11)},
+		{ID: "wms-2", Title: "Odoo push"},
+	}
+	if hits := Search(tasks, "odoo"); hits[0].Task.ID != "wms-2" {
+		t.Fatalf("order %+v", hits)
+	}
+}

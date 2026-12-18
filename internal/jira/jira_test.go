@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"tt/internal/config"
 	"tt/internal/task"
@@ -297,5 +298,19 @@ func TestLoadCredsFromFile(t *testing.T) {
 	c, _ = LoadCreds()
 	if c.Email != "env@example.com" {
 		t.Fatalf("env should win: %+v", c)
+	}
+}
+
+func TestPushHasOneDeadlineAcrossCalls(t *testing.T) {
+	f := &fakeServer{status: "To Do", targets: []string{"Done"}}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(120 * time.Millisecond)
+		f.handler(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	c := Client{BaseURL: srv.URL, Email: "e", Token: "t", Timeout: 300 * time.Millisecond}
+	err := c.Push(&task.Task{ID: "wms-2", Title: "t", Type: "task", Status: "done", JiraKey: "WMS-5"}, nil, proj)
+	if err == nil || !strings.Contains(err.Error(), "deadline") {
+		t.Fatalf("err %v", err)
 	}
 }

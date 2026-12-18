@@ -4,6 +4,7 @@ package jira
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -16,21 +17,23 @@ import (
 	"tt/internal/task"
 )
 
-// Client talks to one Jira Cloud site.
+// Client talks to one Jira Cloud site. Timeout bounds one whole Push (all
+// its requests together); zero means 15s.
 type Client struct {
 	BaseURL, Email, Token string
 	HTTP                  *http.Client
+	Timeout               time.Duration
 }
 
 func (c Client) httpClient() *http.Client {
 	if c.HTTP != nil {
 		return c.HTTP
 	}
-	return &http.Client{Timeout: 15 * time.Second}
+	return http.DefaultClient
 }
 
 // do sends a JSON request and decodes a JSON response into out (if non-nil).
-func (c Client) do(method, path string, in, out any) error {
+func (c Client) do(ctx context.Context, method, path string, in, out any) error {
 	var body io.Reader
 	if in != nil {
 		data, err := json.Marshal(in)
@@ -39,7 +42,7 @@ func (c Client) do(method, path string, in, out any) error {
 		}
 		body = bytes.NewReader(data)
 	}
-	req, err := http.NewRequest(method, strings.TrimSuffix(c.BaseURL, "/")+path, body)
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimSuffix(c.BaseURL, "/")+path, body)
 	if err != nil {
 		return err
 	}
@@ -119,6 +122,12 @@ func (c Client) Push(t *task.Task, parent *task.Task, p config.Project) error {
 	if p.Jira == nil {
 		return fmt.Errorf("project %s has no jira block", p.Key)
 	}
+	timeout := c.Timeout
+	if timeout <= 0 {
+		timeout = 15 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
 	issueType, ok := p.Jira.IssueTypes[t.Type]
 	if !ok || issueType == "" {
 		return fmt.Errorf("no jira issue type for %s", t.Type)
@@ -139,22 +148,22 @@ func (c Client) Push(t *task.Task, parent *task.Task, p config.Project) error {
 		var created struct {
 			Key string `json:"key"`
 		}
-		if err := c.do("POST", "/rest/api/3/issue", map[string]any{"fields": fields}, &created); err != nil {
+		if err := c.do(ctx, "POST", "/rest/api/3/issue", map[string]any{"fields": fields}, &created); err != nil {
 			return err
 		}
 		if created.Key == "" {
 			return fmt.Errorf("jira create returned no key")
 		}
 		t.JiraKey = created.Key
-	} else if err := c.do("PUT", "/rest/api/3/issue/"+url.PathEscape(t.JiraKey), map[string]any{"fields": fields}, nil); err != nil {
+	} else if err := c.do(ctx, "PUT", "/rest/api/3/issue/"+url.PathEscape(t.JiraKey), map[string]any{"fields": fields}, nil); err != nil {
 		return err
 	}
-	return c.transition(t.JiraKey, p.Jira.StatusMap[t.Status])
+	return c.transition(ctx, t.JiraKey, p.Jira.StatusMap[t.Status])
 }
 
 // transition moves an issue to the status named target, unless it is
 // already there. Empty target = nothing to do.
-func (c Client) transition(key, target string) error {
+func (c Client) transition(ctx context.Context, key, target string) error {
 	if target == "" {
 		return nil
 	}
@@ -166,7 +175,7 @@ func (c Client) transition(key, target string) error {
 			} `json:"status"`
 		} `json:"fields"`
 	}
-	if err := c.do("GET", base+"?fields=status", nil, &issue); err != nil {
+	if err := c.do(ctx, "GET", base+"?fields=status", nil, &issue); err != nil {
 		return err
 	}
 	if strings.EqualFold(issue.Fields.Status.Name, target) {
@@ -180,12 +189,12 @@ func (c Client) transition(key, target string) error {
 			} `json:"to"`
 		} `json:"transitions"`
 	}
-	if err := c.do("GET", base+"/transitions", nil, &ts); err != nil {
+	if err := c.do(ctx, "GET", base+"/transitions", nil, &ts); err != nil {
 		return err
 	}
 	for _, tr := range ts.Transitions {
 		if strings.EqualFold(tr.To.Name, target) {
-			return c.do("POST", base+"/transitions", map[string]any{"transition": map[string]any{"id": tr.ID}}, nil)
+			return c.do(ctx, "POST", base+"/transitions", map[string]any{"transition": map[string]any{"id": tr.ID}}, nil)
 		}
 	}
 	return fmt.Errorf("no transition to %q", target)
