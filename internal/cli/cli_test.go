@@ -470,3 +470,73 @@ func TestStatusRecentIncludesClosedEpics(t *testing.T) {
 		t.Fatalf("closed epic missing from recent:\n%s", out)
 	}
 }
+
+type shownCard struct {
+	ID, Type, Status, Title, Epic, Path, Description string
+	EpicTitle                                        string `json:"epic_title"`
+	ClaimedBy                                        string `json:"claimed_by"`
+	Tags, Repos, Files, Commits                      []string
+	Log                                              []struct{ Date, Text, Actor string }
+	Sections                                         []struct{ Name, Text string }
+	Progress                                         *struct{ Done, Total int }
+	Children                                         []struct{ ID, Status, Title string }
+}
+
+func showJSON(t *testing.T, e *env, id string) shownCard {
+	t.Helper()
+	out := e.ok(e.proj, "show", id, "--json")
+	var s shownCard
+	if err := json.Unmarshal([]byte(out), &s); err != nil {
+		t.Fatalf("not json: %v\n%s", err, out)
+	}
+	return s
+}
+
+func TestShowJSONTaskCard(t *testing.T) {
+	e := newEnv(t)
+	e.init()
+	e.ok(e.proj, "add", "Pick zone", "--epic")
+	e.ok(e.proj, "add", "Zone API", "--parent", "wms-1", "--tag", "api")
+	claim := strings.TrimSpace(e.ok(e.proj, "claim", "wms-2"))
+	e.ok(e.proj, "note", "wms-2", "tried the cache first")
+	s := showJSON(t, e, "wms-2")
+	if s.ID != "wms-2" || s.Status != "doing" || s.Title != "Zone API" || s.Epic != "wms-1" ||
+		s.EpicTitle != "Pick zone" || s.ClaimedBy != claim || s.Path == "" || len(s.Tags) != 1 || s.Tags[0] != "api" {
+		t.Fatalf("card %+v", s)
+	}
+	if s.Repos == nil || s.Files == nil || s.Commits == nil || s.Children == nil {
+		t.Fatalf("lists should be [] not null: %+v", s)
+	}
+	if s.Progress != nil {
+		t.Fatalf("a task has no progress: %+v", s.Progress)
+	}
+	if len(s.Log) < 3 || s.Log[0].Text != "created" || s.Log[0].Actor != "you" ||
+		!strings.Contains(s.Log[len(s.Log)-1].Text, "tried the cache first") {
+		t.Fatalf("log %+v", s.Log)
+	}
+}
+
+func TestShowJSONEpicListsTasks(t *testing.T) {
+	e := newEnv(t)
+	e.init()
+	e.ok(e.proj, "add", "Pick zone", "--epic")
+	e.ok(e.proj, "add", "One", "--parent", "wms-1")
+	e.ok(e.proj, "add", "Two", "--parent", "wms-1")
+	e.ok(e.proj, "done", "wms-3")
+	s := showJSON(t, e, "wms-1")
+	if s.Type != "epic" || s.Progress == nil || s.Progress.Done != 1 || s.Progress.Total != 2 {
+		t.Fatalf("epic %+v progress %+v", s, s.Progress)
+	}
+	if len(s.Children) != 2 || s.Children[0].ID != "wms-2" || s.Children[1].Status != "done" {
+		t.Fatalf("children %+v", s.Children)
+	}
+}
+
+func TestShowWithoutJSONStillPrintsFile(t *testing.T) {
+	e := newEnv(t)
+	e.init()
+	e.ok(e.proj, "add", "Loose", "--tag", "chore")
+	if out := e.ok(e.proj, "show", "wms-1"); !strings.Contains(out, "id: wms-1") {
+		t.Fatalf("plain show:\n%s", out)
+	}
+}

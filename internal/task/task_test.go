@@ -194,3 +194,33 @@ func TestSetSectionDemotesSubHeadings(t *testing.T) {
 		t.Fatalf("log damaged: %q", tk.Body)
 	}
 }
+
+func TestDescriptionIsTextBeforeFirstSection(t *testing.T) {
+	tk := Task{Body: "\nWhy we need it.\nSecond line.\n\n## Plan\n- step\n\n## Log\n- 2026-12-18 created (you)\n"}
+	if got := tk.Description(); got != "Why we need it.\nSecond line." {
+		t.Fatalf("description %q", got)
+	}
+	if got := (Task{Body: "## Log\n- 2026-12-18 created (you)\n"}).Description(); got != "" {
+		t.Fatalf("no description expected, got %q", got)
+	}
+}
+
+func TestSectionsListsEverySectionButLog(t *testing.T) {
+	tk := Task{Body: "Intro\n\n## Plan\n- a\n\n## Summary\nShipped.\n\n## Log\n- 2026-12-18 created (you)\n"}
+	want := []Section{{Name: "Plan", Text: "- a"}, {Name: "Summary", Text: "Shipped."}}
+	if got := tk.Sections(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("sections %+v", got)
+	}
+}
+
+func TestLogEntriesSplitDateTextActor(t *testing.T) {
+	tk := Task{Body: "## Log\n- 2026-12-18 created (you)\n- 2026-12-19 note: tried (a) first\n  more detail (claude-code-a1b2c3)\n- odd line\n"}
+	want := []LogEntry{
+		{Date: "2026-12-18", Text: "created", Actor: "you"},
+		{Date: "2026-12-19", Text: "note: tried (a) first\nmore detail", Actor: "claude-code-a1b2c3"},
+		{Text: "odd line"},
+	}
+	if got := tk.LogEntries(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("log %+v", got)
+	}
+}

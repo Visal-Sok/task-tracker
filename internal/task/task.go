@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -310,4 +311,67 @@ func (t *Task) AppendLog(date, text, actor string) {
 		out = append(out, "")
 	}
 	t.Body = joinLines(append(out, lines[e:]...))
+}
+
+// Description is the free text before the first "## " section.
+func (t Task) Description() string {
+	lines := bodyLines(t.Body)
+	for i, l := range lines {
+		if strings.HasPrefix(l, "## ") {
+			lines = lines[:i]
+			break
+		}
+	}
+	return strings.TrimSpace(strings.Join(lines, "\n"))
+}
+
+// Section is one "## name" block of the body.
+type Section struct {
+	Name string `json:"name"`
+	Text string `json:"text"`
+}
+
+// Sections lists the body's "## " sections in order, Log left out.
+func (t Task) Sections() []Section {
+	var out []Section
+	for _, l := range bodyLines(t.Body) {
+		if name, ok := strings.CutPrefix(l, "## "); ok {
+			name = strings.TrimSpace(name)
+			if name != "Log" {
+				out = append(out, Section{Name: name, Text: t.Section(name)})
+			}
+		}
+	}
+	return out
+}
+
+// LogEntry is one "- date text (actor)" line of the Log section.
+type LogEntry struct {
+	Date  string `json:"date"`
+	Text  string `json:"text"`
+	Actor string `json:"actor"`
+}
+
+var logLine = regexp.MustCompile(`(?s)^(\d{4}-\d{2}-\d{2}) (.*?)(?: \(([^()\s]+)\))?$`)
+
+// LogEntries parses the Log section; indented lines continue the entry
+// above, and a line that doesn't fit the pattern keeps its text only.
+func (t Task) LogEntries() []LogEntry {
+	var raw []string
+	for _, l := range bodyLines(t.Section("Log")) {
+		if rest, ok := strings.CutPrefix(l, "- "); ok {
+			raw = append(raw, rest)
+		} else if strings.TrimSpace(l) != "" && len(raw) > 0 {
+			raw[len(raw)-1] += "\n" + strings.TrimSpace(l)
+		}
+	}
+	out := make([]LogEntry, 0, len(raw))
+	for _, r := range raw {
+		if m := logLine.FindStringSubmatch(r); m != nil {
+			out = append(out, LogEntry{Date: m[1], Text: m[2], Actor: m[3]})
+		} else {
+			out = append(out, LogEntry{Text: r})
+		}
+	}
+	return out
 }

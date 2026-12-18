@@ -40,7 +40,7 @@ const usage = `usage: tt <command> [args]
   who <path|repo>                   which claim touches this path or repo
   tags [-p]                         tags in use with counts
   find "text" [-p]                  search titles, tags and bodies, archive included
-  show <id>                         print an item and its children
+  show <id> [--json]                print an item and its children (--json: a card for progress views)
   board [-p]                        todo / doing / done by epic
   status [-p | --all] [--json]      work in flight and open epics (--json: full snapshot)
   summary <epic>                    draft a summary from the epic's tasks
@@ -572,8 +572,17 @@ func (a *app) cmdFind(args []string) error {
 }
 
 func (a *app) cmdShow(args []string) error {
-	if err := need(args, 1, "show <id>"); err != nil {
+	fs := flag.NewFlagSet("show", flag.ContinueOnError)
+	asJSON := fs.Bool("json", false, "")
+	args, err := parse(fs, args)
+	if err != nil {
 		return err
+	}
+	if err := need(args, 1, "show <id> [--json]"); err != nil {
+		return err
+	}
+	if *asJSON {
+		return a.showJSON(args[0])
 	}
 	t, kids, err := a.tr.Get(args[0])
 	if err != nil {

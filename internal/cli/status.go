@@ -164,3 +164,78 @@ func (a *app) cmdSnapshot(args []string) error {
 	}
 	return w.Flush()
 }
+
+// shownItem is what `tt show <id> --json` prints: one item as a card the
+// progress views render, its body split into description, sections and log.
+type shownItem struct {
+	ID          string          `json:"id"`
+	Project     string          `json:"project"`
+	Type        string          `json:"type"`
+	Status      string          `json:"status"`
+	Title       string          `json:"title"`
+	Priority    string          `json:"priority"`
+	Parent      string          `json:"parent"`
+	Epic        string          `json:"epic"`
+	EpicTitle   string          `json:"epic_title"`
+	ClaimedBy   string          `json:"claimed_by"`
+	ClaimedAt   string          `json:"claimed_at"`
+	Created     string          `json:"created"`
+	Started     string          `json:"started"`
+	Finished    string          `json:"finished"`
+	JiraKey     string          `json:"jira_key"`
+	Spec        string          `json:"spec"`
+	Tags        []string        `json:"tags"`
+	Repos       []string        `json:"repos"`
+	Files       []string        `json:"files"`
+	Commits     []string        `json:"commits"`
+	Description string          `json:"description"`
+	Sections    []task.Section  `json:"sections"`
+	Log         []task.LogEntry `json:"log"`
+	Progress    *shownProgress  `json:"progress,omitempty"`
+	Children    []statusItem    `json:"children"`
+	Path        string          `json:"path"`
+}
+
+type shownProgress struct {
+	Done  int `json:"done"`
+	Total int `json:"total"`
+}
+
+func (a *app) showJSON(id string) error {
+	t, kids, err := a.tr.Get(id)
+	if err != nil {
+		return err
+	}
+	all, _, err := a.tr.Store.All(t.Project)
+	if err != nil {
+		return err
+	}
+	byID := map[string]task.Task{}
+	for _, x := range all {
+		byID[x.ID] = x
+	}
+	e := epicOf(t, byID)
+	s := shownItem{ID: t.ID, Project: t.Project, Type: t.Type, Status: t.Status, Title: t.Title,
+		Priority: t.Priority, Parent: t.Parent, Epic: e, EpicTitle: byID[e].Title,
+		ClaimedBy: t.ClaimedBy, ClaimedAt: t.ClaimedAt, Created: t.Created, Started: t.Started,
+		Finished: t.Finished, JiraKey: t.JiraKey, Spec: t.Spec, Tags: nonNil(t.Tags),
+		Repos: nonNil(t.Repos), Files: nonNil(t.Files), Commits: nonNil(t.Commits),
+		Description: t.Description(), Sections: t.Sections(), Log: t.LogEntries(),
+		Children: []statusItem{}, Path: t.Path}
+	if s.Sections == nil {
+		s.Sections = []task.Section{}
+	}
+	if t.Type == "epic" {
+		d, tot := progress(kids, t.ID)
+		s.Progress = &shownProgress{Done: d, Total: tot}
+	}
+	sort.SliceStable(kids, func(i, j int) bool { return store.Less(kids[i].ID, kids[j].ID) })
+	for _, k := range kids {
+		s.Children = append(s.Children, statusItem{ID: k.ID, Project: k.Project, Type: k.Type,
+			Status: k.Status, Title: k.Title, Epic: epicOf(k, byID), ClaimedBy: k.ClaimedBy, ClaimedAt: k.ClaimedAt,
+			Started: k.Started, Finished: k.Finished, Tags: nonNil(k.Tags), Path: k.Path})
+	}
+	enc := json.NewEncoder(a.out)
+	enc.SetIndent("", "  ")
+	return enc.Encode(s)
+}
