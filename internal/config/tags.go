@@ -9,7 +9,22 @@ import (
 var (
 	KindTags = []string{"feature", "bug", "hotfix", "perf", "refactor", "chore", "docs", "test", "security", "infra", "deps", "data", "spike", "debt", "cleanup"}
 	AreaTags = []string{"ui", "ux", "a11y", "api", "mobile", "reports", "integrations"}
+	// GenericTags mark fixes and small improvements, the only tasks that
+	// may stand alone without an epic.
+	GenericTags = []string{"bug", "hotfix", "chore", "cleanup", "debt", "refactor", "perf", "deps", "docs", "test", "security"}
 )
+
+// IsGeneric reports whether any tag marks generic work.
+func IsGeneric(tags []string) bool {
+	for _, t := range tags {
+		for _, g := range GenericTags {
+			if t == g {
+				return true
+			}
+		}
+	}
+	return false
+}
 
 var tagRe = regexp.MustCompile(`^[a-z0-9-]+$`)
 

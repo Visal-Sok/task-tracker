@@ -146,14 +146,14 @@ func TestAddHierarchy(t *testing.T) {
 
 func TestAddUnknownTagWarns(t *testing.T) {
 	tr, _ := setup(t)
-	tk, warns, err := tr.Add(AddInput{Title: "x", Project: "wms", Tags: []string{"perfs", "billing"}}, Caller{})
+	tk, warns, err := tr.Add(AddInput{Title: "x", Project: "wms", Tags: []string{"perfs", "billing", "bug"}}, Caller{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(warns) != 1 || warns[0] != `unknown tag "perfs" (did you mean "perf"?)` {
 		t.Fatalf("warns %v", warns)
 	}
-	if len(tk.Tags) != 2 {
+	if len(tk.Tags) != 3 {
 		t.Fatalf("tags %v", tk.Tags)
 	}
 	if _, _, err := tr.Add(AddInput{Title: "x", Project: "wms", Tags: []string{"Bad Tag"}}, Caller{}); err == nil {
@@ -516,7 +516,7 @@ func TestJiraFailureKeepsLocalChange(t *testing.T) {
 	tr, fj := setup(t)
 	fj.fail = errors.New("connection refused")
 	before := head(t, tr.Store.Root)
-	tk, warns, err := tr.Add(AddInput{Title: "flagged", Project: "wms", Jira: true}, Caller{})
+	tk, warns, err := tr.Add(AddInput{Title: "flagged", Project: "wms", Jira: true, Tags: []string{"bug"}}, Caller{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -646,5 +646,41 @@ func TestSyncStopsAfterNetworkFailure(t *testing.T) {
 		if !x.JiraPending {
 			t.Fatalf("%s lost pending", x.ID)
 		}
+	}
+}
+
+func TestAddStandaloneTaskWarnsUnlessGeneric(t *testing.T) {
+	tr, _ := setup(t)
+	epic := add(t, tr, AddInput{Title: "e", Type: "epic"})
+	cases := []struct {
+		name string
+		in   AddInput
+		warn bool
+	}{
+		{"untagged standalone task warns", AddInput{Title: "a"}, true},
+		{"feature-tagged standalone task warns", AddInput{Title: "b", Tags: []string{"feature", "billing"}}, true},
+		{"bug fix may stand alone", AddInput{Title: "c", Tags: []string{"bug"}}, false},
+		{"any generic tag is enough", AddInput{Title: "d", Tags: []string{"billing", "cleanup"}}, false},
+		{"task under an epic is fine", AddInput{Title: "f", Parent: epic.ID}, false},
+		{"epics never warn", AddInput{Title: "g", Type: "epic"}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			c.in.Project = "wms"
+			tk, warns, err := tr.Add(c.in, Caller{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := tk.ID + " has no epic: put feature work under one (set parent), or tag it bug/chore/… if it's a standalone fix"
+			got := false
+			for _, w := range warns {
+				if w == want {
+					got = true
+				}
+			}
+			if got != c.warn {
+				t.Fatalf("warn=%v, want %v: %v", got, c.warn, warns)
+			}
+		})
 	}
 }

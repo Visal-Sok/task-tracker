@@ -143,7 +143,7 @@ func TestCreateThenSearch(t *testing.T) {
 	cs := h.client("claude")
 	var created taskOut
 	mustCall(t, cs, "create_task", map[string]any{"title": "Pick zone top-ups", "tags": []string{"feature", "perfs"}, "body": "replenishment job"}, &created)
-	if created.Task.ID != "wms-1" || len(created.Warnings) != 1 {
+	if created.Task.ID != "wms-1" || len(created.Warnings) != 2 {
 		t.Fatalf("%+v", created)
 	}
 	var hits struct {
@@ -311,4 +311,26 @@ func TestPushWithoutJiraBlockIsToolError(t *testing.T) {
 		t.Fatalf("error %q", e)
 	}
 	mustCall(t, cs, "push_to_jira", nil, nil)
+}
+
+func TestCreateTaskDescriptionPrefersEpics(t *testing.T) {
+	h := newHarness(t, "/w/wms")
+	cs := h.client("claude")
+	res, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range res.Tools {
+		if tool.Name != "create_task" {
+			continue
+		}
+		for _, want := range []string{"under an epic", "bug, hotfix, chore"} {
+			if !strings.Contains(tool.Description, want) {
+				t.Errorf("create_task description lacks %q:\n%s", want, tool.Description)
+			}
+		}
+	}
+	if ins := cs.InitializeResult().Instructions; !strings.Contains(ins, "under an epic") {
+		t.Errorf("instructions lack the epic rule:\n%s", ins)
+	}
 }

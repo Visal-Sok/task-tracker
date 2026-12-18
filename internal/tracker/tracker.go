@@ -199,6 +199,9 @@ func (tr *Tracker) Add(in AddInput, c Caller) (task.Task, []string, error) {
 			t.SetSection("Plan", in.Plan)
 		}
 		t.AppendLog(tr.today(), "created", actor(c))
+		if t.Type == "task" && t.Parent == "" && !config.IsGeneric(t.Tags) {
+			warnings = append(warnings, id+" has no epic: put feature work under one (set parent), or tag it bug/chore/… if it's a standalone fix")
+		}
 		warnings = append(warnings, tr.pushIfFlagged(&t)...)
 		if err := tr.Store.Write(&t); err != nil {
 			return err
