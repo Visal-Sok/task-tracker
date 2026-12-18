@@ -2,7 +2,7 @@
 # tt progress popup. Shows who is working on what, open epics with progress,
 # and what finished lately, for the project of the directory it starts in
 # (every project when that folder is not a tt project).
-#   Enter   epic -> its tasks, task -> full item in a pager
+#   Enter   epic -> its tasks, task -> its card in a pager (no raw markdown)
 #   Esc     back (or close)
 #   ctrl-a  toggle this project / all projects
 #   ctrl-r  reload
@@ -11,7 +11,7 @@
 #     -S "fg=#7aa2f7" -T "#[fg=#bb9af7,bold] 󰄬 tt " -E "$HOME/.local/bin/tt-progress"
 #
 # Internal subcommands (used by fzf bindings): --list | --tasks EPIC |
-#   --header | --preview ID | --toggle
+#   --header | --preview ID | --show ID | --card ID | --toggle | --epic ID
 set -uo pipefail
 
 # tmux popups can start with a thin PATH: add the usual install places.
@@ -78,24 +78,24 @@ list() {
   if [ "$(jq '.doing | length' <<<"$json")" -eq 0 ]; then
     printf -- '-\t  %snobody is working on anything%s\n' "$C_DIM" "$C_RESET"
   fi
-  while IFS=$'\t' read -r id title epic claim at; do
+  while IFS=$'\x1f' read -r id title epic claim at; do
     printf '%s\t  %s●%s %s%-9s%s %s  %s%s · %s%s%s\n' "$id" "$C_YELLOW" "$C_RESET" "$C_BLUE" "$id" "$C_RESET" \
       "$title" "$C_CYAN" "${claim:-unclaimed}" "$(ago "$at")" "${epic:+ · $epic}" "$C_RESET"
-  done < <(jq -r '.doing[] | [.id, .title, .epic_title, .claimed_by, .claimed_at] | @tsv' <<<"$json")
+  done < <(jq -r '.doing[] | [.id, .title, .epic_title, .claimed_by, .claimed_at] | map(tostring) | join("\u001f")' <<<"$json")
 
   printf -- '-\t\n'
   heading "FEATURES" "($(jq '.epics | length' <<<"$json") open)"
-  while IFS=$'\t' read -r id status d t active title; do
+  while IFS=$'\x1f' read -r id status d t active title; do
     printf 'e:%s\t  %s%-9s%s %s %s%2d/%-2d%s  %s%s\n' "$id" "$C_BLUE" "$id" "$C_RESET" "$(bar "$d" "$t")" \
       "$C_FG" "$d" "$t" "$C_RESET" "$title" \
       "$( [ "$active" -gt 0 ] && printf ' %s(%s active)%s' "$C_YELLOW" "$active" "$C_RESET")$( [ "$d" -eq 0 ] && [ "$active" -eq 0 ] && printf ' %snot started%s' "$C_DIM" "$C_RESET")"
-  done < <(jq -r '.epics[] | [.id, .status, .done, .total, .active, .title] | @tsv' <<<"$json")
+  done < <(jq -r '.epics[] | [.id, .status, .done, .total, .active, .title] | map(tostring) | join("\u001f")' <<<"$json")
 
   printf -- '-\t\n'
   heading "RECENTLY FINISHED"
-  while IFS=$'\t' read -r id title t at; do
+  while IFS=$'\x1f' read -r id title t at; do
     printf '%s\t  %s✓%s %s%-9s%s %s  %s%s%s\n' "$id" "$C_GREEN" "$C_RESET" "$C_DIM" "$id" "$C_RESET" "$title" "$C_DIM" "$at" "$C_RESET"
-  done < <(jq -r '.recent[] | [.id, .title, .type, .finished] | @tsv' <<<"$json")
+  done < <(jq -r '.recent[] | [.id, .title, .type, .finished] | map(tostring) | join("\u001f")' <<<"$json")
 }
 
 tasks() {
@@ -122,17 +122,74 @@ header() {
     "$C_BLUE$C_BOLD" "$scope" "$C_RESET" "$C_DIM" "$C_RESET"
 }
 
+# A readable card for one item (`tt show --json`): status, who has it, facts,
+# description and plan/summary as plain text, an epic's tasks, activity
+# (newest first), files and commits.
+card() {
+  local json since at
+  json="$("$TT" show "$1" --json 2>/dev/null)" || { printf '%scannot read %s%s\n' "$C_DIM" "$1" "$C_RESET"; return 1; }
+  since=""
+  at="$(jq -r '.claimed_at' <<<"$json")"
+  [ -n "$at" ] && since="$(ago "$at")"
+  jq -r --arg since "$since" --arg R "$C_RESET" --arg B "$C_BOLD" --arg D "$C_DIM" --arg F "$C_FG" \
+    --arg BL "$C_BLUE" --arg CY "$C_CYAN" --arg G "$C_GREEN" --arg Y "$C_YELLOW" --arg P "$C_PURPLE" '
+    def agent: sub("-[0-9a-f]{6}$"; "");
+    def plain: split("\n") | map(
+        sub("^#{1,6}\\s+"; "") | sub("^(?<i>\\s*)[-*+]\\s+"; "\(.i)•  ")
+        | gsub("\\*\\*(?<t>.+?)\\*\\*"; "\(.t)") | gsub("`(?<t>[^`]*)`"; "\(.t)")
+        | gsub("\\[(?<t>[^\\]]+)\\]\\([^)]*\\)"; "\(.t)")) | join("\n");
+    def statuslabel: {doing: "in progress", todo: "to do"}[.] // .;
+    def mark: {doing: "\($Y)●", done: "\($G)✓", todo: "\($D)○"}[.] // "\($D)·";
+    def col: {doing: $Y, done: $G}[.] // $D;
+    def head($t): "\n\($P)\($B)\($t)\($R)";
+    def fact($k; $v): if ($v // "") == "" then empty else "\($D)\($k | . + "         " | .[0:9])\($R)\($v)" end;
+    . as $i
+    | ["\($B)\($F)\(.title)\($R)",
+       "\(.status | col)● \(.status | statuslabel)\($R)"
+         + (if .type == "epic" then "  \($BL)feature\($R)" else "" end)
+         + (if .claimed_by != "" then "  \($CY)\(.claimed_by | agent)\(if $since != "" then " · claimed \($since)" else "" end)\($R)" else "" end)
+         + "  \($D)\(.id)\($R)",
+       (if .epic != "" and .epic != .id then "\($D)part of\($R) \($BL)\(.epic_title)\($R) \($D)(\(.epic))\($R)" else empty end),
+       "",
+       fact("Priority"; if .priority == "normal" then "" else .priority end),
+       fact("Tags"; .tags | join(", ")),
+       fact("Repos"; .repos | join(", ")),
+       fact("Jira"; .jira_key),
+       fact("Spec"; .spec),
+       fact("Dates"; [(if .created != "" then "created \(.created)" else empty end),
+                      (if .started != "" then "started \(.started)" else empty end),
+                      (if .finished != "" then "finished \(.finished)" else empty end)] | join(" · ")),
+       (if .type == "epic" then
+          head("TASKS  \($D)\(.progress.done) of \(.progress.total) done\($R)"),
+          (if (.children | length) == 0 then "  \($D)no tasks yet\($R)" else
+            (.children | sort_by({doing: 0, todo: 1, done: 2}[.status] // 3) | .[]
+              | "  \(.status | mark)\($R) \($BL)\(.id)\($R)  \(.title)"
+                + (if .status == "doing" and .claimed_by != "" then "  \($CY)\(.claimed_by | agent)\($R)" else "" end))
+          end)
+        else empty end),
+       (if .description != "" then head("DESCRIPTION"), (.description | plain) else empty end),
+       (.sections[] | select(.text != "") | head(.name | ascii_upcase), (.text | plain)),
+       (if .description == "" and (.sections | length) == 0 and .type != "epic" then "\n\($D)No description yet.\($R)" else empty end),
+       (if (.log | length) > 0 then head("ACTIVITY"),
+          (.log | reverse | .[0:8][] | "  \($D)\(.date)\($R)  \(.text | gsub("\n"; "\n              "))\(if .actor != "" then "  \($CY)\(.actor | agent)\($R)" else "" end)"),
+          (if (.log | length) > 8 then "  \($D)+ \((.log | length) - 8) earlier\($R)" else empty end)
+        else empty end),
+       (if (.files | length) > 0 then head("FILES TOUCHED  \($D)\(.files | length)\($R)"), (.files[0:10][] | "  \(.)") else empty end),
+       (if (.commits | length) > 0 then head("COMMITS  \($D)\(.commits | length)\($R)"),
+          (.commits[] | "  " + (if test("@") then sub("@(?<s>.{0,7}).*$"; "@\(.s)") else . end)) else empty end)
+      ] | .[]' <<<"$json"
+}
+
 preview() {
   local key="${1#e:}"
   [ "$key" = - ] && return 0
-  "$TT" show "$key" 2>/dev/null | bat --color=always --style=plain --language=markdown --paging=never 2>/dev/null ||
-    "$TT" show "$key"
+  card "$key"
 }
 
 show() {
   local key="${1#e:}"
   [ "$key" = - ] && return 0
-  "$TT" show "$key" | bat --style=plain --language=markdown --paging=always 2>/dev/null || "$TT" show "$key" | less -R
+  card "$key" | less -R
 }
 
 toggle() { if all_mode; then rm -f "$STATE"; else : >"$STATE"; fi; }
@@ -142,7 +199,7 @@ epic_view() {
   self_q="$(printf '%q' "$SELF")"
   tasks "$epic" | "$FZF" "${FZF_THEME[@]}" \
     --prompt="$epic › " \
-    --header="$("$TT" show "$epic" 2>/dev/null | sed -n 's/^title: //p' | head -1)  ${C_DIM}enter open · esc back$C_RESET" \
+    --header="$("$TT" show "$epic" --json 2>/dev/null | jq -r .title)  ${C_DIM}enter open · esc back$C_RESET" \
     --preview="$self_q --preview {1}" \
     --bind="enter:execute($self_q --show {1})" \
     --bind="esc:become($self_q)"
@@ -174,6 +231,7 @@ case "${1:-}" in
   --header) header; exit 0 ;;
   --preview) preview "$2"; exit 0 ;;
   --show) show "$2"; exit 0 ;;
+  --card) card "$2"; exit 0 ;;
   --toggle) toggle; exit 0 ;;
   --epic) epic_view "$2"; exit 0 ;;
 esac

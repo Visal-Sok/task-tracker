@@ -32,9 +32,11 @@ export default class TtProgressExtension extends Extension {
         this._snapshot = null;
         this._running = false;
         this._again = false;
+        this._cancellable = new Gio.Cancellable();
         this._indicator = new TtIndicator({
             onOpen: path => this._openFile(path),
             onRefresh: () => this._refresh(),
+            fetchItem: id => this._runTt(['show', id, '--json']),
         });
         Main.panel.addToStatusArea(this.uuid, this._indicator);
 
@@ -113,20 +115,25 @@ export default class TtProgressExtension extends Extension {
         }
     }
 
-    async _read() {
-        this._cancellable = new Gio.Cancellable();
+    _read() {
+        return this._runTt(['status', '--json', '--all']);
+    }
+
+    // Runs tt with args and parses its JSON; rejects with tt's last stderr line.
+    async _runTt(args) {
         const cancellable = this._cancellable;
-        const proc = Gio.Subprocess.new([ttBinary(), 'status', '--json', '--all'],
+        if (!cancellable || cancellable.is_cancelled())
+            throw new Error('disabled');
+        const proc = Gio.Subprocess.new([ttBinary(), ...args],
             Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE);
         const timer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, RUN_TIMEOUT_MS, () => {
-            cancellable.cancel();
             proc.force_exit();
             return GLib.SOURCE_REMOVE;
         });
         try {
             const [out, err] = await proc.communicate_utf8_async(null, cancellable);
             if (!proc.get_successful())
-                throw new Error((err || 'tt status failed').trim().split('\n').pop());
+                throw new Error((err || `tt ${args[0]} failed`).trim().split('\n').pop());
             return JSON.parse(out);
         } finally {
             GLib.source_remove(timer);
@@ -165,7 +172,7 @@ export default class TtProgressExtension extends Extension {
         });
         // read by notif-style when it is installed
         n.notifStyleKind = ev.kind === 'finished' ? 'success' : '';
-        n.connect('activated', () => this._openFile(ev.path));
+        n.connect('activated', () => this._indicator?.showItem(ev.id));
         n.source.addNotification(n);
     }
 
