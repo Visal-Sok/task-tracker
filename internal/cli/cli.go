@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -14,8 +15,11 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"tt/internal/config"
+
 	"tt/internal/jira"
+	"tt/internal/mcpserver"
 	"tt/internal/store"
 	"tt/internal/task"
 	"tt/internal/tracker"
@@ -632,7 +636,13 @@ func (a *app) cmdSync(args []string) error {
 }
 
 func (a *app) cmdMCP(args []string) error {
-	return errors.New("mcp: not available yet")
+	if err := need(args, 0, "mcp"); err != nil {
+		return err
+	}
+	if err := a.tr.Store.Init(); err != nil {
+		return err
+	}
+	return mcpserver.New(a.tr, a.cwd).Run(context.Background(), &mcp.StdioTransport{})
 }
 
 func (a *app) cmdImport(args []string) error {
