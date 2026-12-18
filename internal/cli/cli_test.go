@@ -352,3 +352,31 @@ func TestJiraNoCredsWarnsExitZero(t *testing.T) {
 		t.Fatalf("sync %d %q", code, errs)
 	}
 }
+
+func TestImportCommand(t *testing.T) {
+	e := newEnv(t)
+	e.init()
+	mem := filepath.Join(t.TempDir(), ".memory")
+	os.MkdirAll(mem, 0o755)
+	os.WriteFile(filepath.Join(mem, "HISTORY.md"), []byte("## CFS\n- [cfs storage](project_cfs.md) — stored\n"), 0o644)
+	os.WriteFile(filepath.Join(mem, "MEMORY.md"), []byte("- In flight: [A](a.md) · [B](b.md)\n"), 0o644)
+	args := []string{"import", "--history", filepath.Join(mem, "HISTORY.md"), "--memory", filepath.Join(mem, "MEMORY.md"), "-p", "wms"}
+	out := e.ok(e.proj, append(args, "--dry-run")...)
+	if !strings.Contains(out, "3 to import") {
+		t.Fatalf("dry run %q", out)
+	}
+	if out := e.ok(e.proj, "ls", "--archived"); strings.TrimSpace(out) != "" {
+		t.Fatalf("dry run wrote: %q", out)
+	}
+	out = e.ok(e.proj, args...)
+	if !strings.Contains(out, "imported 3") {
+		t.Fatalf("import %q", out)
+	}
+	got, _ := e.tracker().Store.Get("wms-1")
+	if !strings.Contains(got.Body, "Memory note: "+filepath.Join(mem, "project_cfs.md")) || !store.IsArchived(got) {
+		t.Fatalf("%+v", got)
+	}
+	if out := e.ok(e.proj, args...); !strings.Contains(out, "imported 0") {
+		t.Fatalf("re-import %q", out)
+	}
+}

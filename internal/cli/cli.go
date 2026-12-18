@@ -18,6 +18,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"tt/internal/config"
 
+	"tt/internal/importer"
 	"tt/internal/jira"
 	"tt/internal/mcpserver"
 	"tt/internal/store"
@@ -646,5 +647,58 @@ func (a *app) cmdMCP(args []string) error {
 }
 
 func (a *app) cmdImport(args []string) error {
-	return errors.New("import: not available yet")
+	fs := flag.NewFlagSet("import", flag.ContinueOnError)
+	historyFile := fs.String("history", "", "")
+	memoryFile := fs.String("memory", "", "")
+	p := fs.String("p", "", "")
+	notes := fs.String("notes", "", "folder holding the notes (default: the history file's folder)")
+	dryRun := fs.Bool("dry-run", false, "")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(pos) != 0 || (*historyFile == "" && *memoryFile == "") {
+		return errors.New("usage: tt import --history f --memory f -p key [--notes dir] [--dry-run]")
+	}
+	project, err := a.project(*p)
+	if err != nil {
+		return err
+	}
+	var entries []importer.Entry
+	for _, src := range []struct {
+		file  string
+		parse func(io.Reader) []importer.Entry
+	}{{*historyFile, importer.ParseHistory}, {*memoryFile, importer.ParseMemory}} {
+		if src.file == "" {
+			continue
+		}
+		f, err := os.Open(src.file)
+		if err != nil {
+			return err
+		}
+		entries = append(entries, src.parse(f)...)
+		f.Close()
+		if *notes == "" {
+			abs, err := filepath.Abs(src.file)
+			if err != nil {
+				return err
+			}
+			*notes = filepath.Dir(abs)
+		}
+	}
+	if !*dryRun {
+		if err := a.tr.Store.Init(); err != nil {
+			return err
+		}
+	}
+	n, err := importer.Import(a.tr, project, *notes, entries, *dryRun, a.out)
+	if err != nil {
+		return err
+	}
+	if *dryRun {
+		fmt.Fprintf(a.out, "%d to import (dry run, nothing written)\n", n)
+	} else {
+		fmt.Fprintf(a.out, "imported %d\n", n)
+	}
+	return nil
 }
