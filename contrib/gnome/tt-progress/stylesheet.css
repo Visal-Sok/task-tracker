@@ -1,0 +1,88 @@
+/* tt progress: Tokyo Night (dark) and Tokyo Night Day (light), the same
+ * palette as the tmux popup. The menu follows the Shell's light/dark style.
+ *
+ * Tokens (light / dark):
+ *   bg     #e1e2e7 / #1f2335    ink    #3760bf / #c0caf5
+ *   muted  #6172b0 / #737aa2    line   #c4c8da / #2f334d
+ *   accent #2e7de9 / #7aa2f7    doing  #8c6c3e / #e0af68
+ *   done   #587539 / #9ece6a    label  #9854f1 / #bb9af7
+ *   hover  #d0d5e3 / #292e42    trough #c4c8da / #2f334d
+ */
+
+/* ── top bar ── */
+.tt-pill { spacing: 6px; }
+.tt-pill-count { font-weight: 700; font-feature-settings: "tnum"; }
+
+/* ── menu shape: wide and roomy ── */
+.tt-menu .tt-menu-box {
+  width: 560px;
+  padding: 8px 0 4px;
+  border-radius: 16px;
+}
+.tt-head { padding: 10px 22px 12px; spacing: 12px; }
+.tt-head-title { font-size: 1.15em; font-weight: 700; }
+.tt-head-summary { font-size: 0.9em; }
+.tt-btn { padding: 6px; border-radius: 8px; }
+.tt-btn-icon { icon-size: 16px; }
+
+.tt-section { padding: 14px 22px 6px; spacing: 8px; }
+.tt-section-label { font-size: 0.78em; font-weight: 800; }
+.tt-section-count { font-size: 0.78em; font-weight: 700; }
+
+.tt-notice { padding: 6px 22px 10px 46px; }
+.tt-trouble { padding: 10px 16px; margin: 0 10px 6px; border-radius: 10px; }
+.tt-trouble-text { font-weight: 500; }
+.tt-bottom { padding: 2px; }
+
+.tt-row { padding: 10px 22px; spacing: 14px; border-radius: 10px; margin: 0 8px; }
+.tt-row-text { spacing: 5px; }
+.tt-title { font-size: 1.02em; font-weight: 600; }
+.tt-meta { spacing: 12px; }
+.tt-id, .tt-ratio { font-family: monospace; font-feature-settings: "tnum"; font-size: 0.88em; }
+.tt-ratio { padding-left: 12px; }
+.tt-agent { font-size: 0.88em; font-weight: 700; }
+.tt-muted { font-size: 0.88em; }
+
+.tt-glyph { width: 10px; height: 10px; border-radius: 5px; margin-top: 6px; }
+.tt-track { height: 6px; border-radius: 3px; margin: 3px 0 1px; }
+.tt-fill { height: 6px; border-radius: 3px; }
+
+/* ── dark ── */
+.tt-dark .tt-menu-box { background-color: #1f2335; color: #c0caf5; border: 1px solid #2f334d; }
+.tt-dark .tt-title, .tt-dark .tt-head-title { color: #c0caf5; }
+.tt-dark .tt-title-done { color: #a9b1d6; }
+.tt-dark .tt-muted { color: #737aa2; }
+.tt-dark .tt-id { color: #7aa2f7; }
+.tt-dark .tt-ratio { color: #a9b1d6; }
+.tt-dark .tt-agent { color: #7dcfff; }
+.tt-dark .tt-section-label { color: #bb9af7; }
+.tt-dark .tt-section-count { color: #737aa2; }
+.tt-dark .tt-row:hover, .tt-dark .tt-row:focus, .tt-dark .tt-btn:hover { background-color: #292e42; }
+.tt-dark .tt-btn-icon { color: #a9b1d6; }
+.tt-dark .tt-glyph-doing { background-color: #e0af68; }
+.tt-dark .tt-glyph-epic { background-color: #7aa2f7; }
+.tt-dark .tt-glyph-done { background-color: #9ece6a; }
+.tt-dark .tt-track { background-color: #2f334d; }
+.tt-dark .tt-fill { background-color: #9ece6a; }
+.tt-dark .tt-trouble { background-color: #3b2330; }
+.tt-dark .tt-trouble-text { color: #f7768e; }
+
+/* ── light ── */
+.tt-light .tt-menu-box { background-color: #e1e2e7; color: #3760bf; border: 1px solid #c4c8da; }
+.tt-light .tt-title, .tt-light .tt-head-title { color: #343b58; }
+.tt-light .tt-title-done { color: #4c5579; }
+.tt-light .tt-muted { color: #6172b0; }
+.tt-light .tt-id { color: #2e7de9; }
+.tt-light .tt-ratio { color: #4c5579; }
+.tt-light .tt-agent { color: #007197; }
+.tt-light .tt-section-label { color: #9854f1; }
+.tt-light .tt-section-count { color: #6172b0; }
+.tt-light .tt-row:hover, .tt-light .tt-row:focus, .tt-light .tt-btn:hover { background-color: #d0d5e3; }
+.tt-light .tt-btn-icon { color: #4c5579; }
+.tt-light .tt-glyph-doing { background-color: #8c6c3e; }
+.tt-light .tt-glyph-epic { background-color: #2e7de9; }
+.tt-light .tt-glyph-done { background-color: #587539; }
+.tt-light .tt-track { background-color: #c4c8da; }
+.tt-light .tt-fill { background-color: #587539; }
+.tt-light .tt-trouble { background-color: #f3d9de; }
+.tt-light .tt-trouble-text { color: #c64343; }

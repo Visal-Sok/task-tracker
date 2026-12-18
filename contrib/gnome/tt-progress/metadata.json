@@ -1,0 +1,8 @@
+{
+  "uuid": "tt-progress@visal-sok.github.io",
+  "name": "tt progress",
+  "description": "Top-bar view of tt (task tracker): who is working on what, feature progress and what finished lately, with a toast when an agent finishes a task or takes over another's claim. Read-only; runs `tt status --json` when ~/.task-tracker changes.",
+  "shell-version": ["50"],
+  "url": "https://github.com/Visal-Sok/task-tracker",
+  "version-name": "1.0"
+}
