@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"tt/internal/config"
-	"tt/internal/store"
-	"tt/internal/tracker"
+	"github.com/Visal-Sok/task-tracker/internal/config"
+	"github.com/Visal-Sok/task-tracker/internal/store"
+	"github.com/Visal-Sok/task-tracker/internal/tracker"
 )
 
 type env struct {

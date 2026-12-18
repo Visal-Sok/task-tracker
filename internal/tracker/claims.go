@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"tt/internal/store"
-	"tt/internal/task"
+	"github.com/Visal-Sok/task-tracker/internal/store"
+	"github.com/Visal-Sok/task-tracker/internal/task"
 )
 
 // checkClaim refuses a write to an item claimed by someone else.

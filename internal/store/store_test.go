@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"tt/internal/task"
+	"github.com/Visal-Sok/task-tracker/internal/task"
 )
 
 func newStore(t *testing.T) Store {

@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"tt/internal/config"
-	"tt/internal/task"
+	"github.com/Visal-Sok/task-tracker/internal/config"
+	"github.com/Visal-Sok/task-tracker/internal/task"
 )
 
 // Client talks to one Jira Cloud site. Timeout bounds one whole Push (all

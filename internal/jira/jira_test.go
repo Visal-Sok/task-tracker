@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"tt/internal/config"
-	"tt/internal/task"
+	"github.com/Visal-Sok/task-tracker/internal/config"
+	"github.com/Visal-Sok/task-tracker/internal/task"
 )
 
 type req struct {

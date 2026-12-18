@@ -17,9 +17,9 @@ import (
 	"time"
 	_ "time/tzdata" // Asia/Phnom_Penh without relying on the host
 
-	"tt/internal/config"
-	"tt/internal/store"
-	"tt/internal/task"
+	"github.com/Visal-Sok/task-tracker/internal/config"
+	"github.com/Visal-Sok/task-tracker/internal/store"
+	"github.com/Visal-Sok/task-tracker/internal/task"
 )
 
 // Pusher sends an item to Jira. It may set t.JiraKey.

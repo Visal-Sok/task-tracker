@@ -15,15 +15,15 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/Visal-Sok/task-tracker/internal/config"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"tt/internal/config"
 
-	"tt/internal/importer"
-	"tt/internal/jira"
-	"tt/internal/mcpserver"
-	"tt/internal/store"
-	"tt/internal/task"
-	"tt/internal/tracker"
+	"github.com/Visal-Sok/task-tracker/internal/importer"
+	"github.com/Visal-Sok/task-tracker/internal/jira"
+	"github.com/Visal-Sok/task-tracker/internal/mcpserver"
+	"github.com/Visal-Sok/task-tracker/internal/store"
+	"github.com/Visal-Sok/task-tracker/internal/task"
+	"github.com/Visal-Sok/task-tracker/internal/tracker"
 )
 
 const usage = `usage: tt <command> [args]

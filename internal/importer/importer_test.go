@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"tt/internal/config"
-	"tt/internal/store"
-	"tt/internal/tracker"
+	"github.com/Visal-Sok/task-tracker/internal/config"
+	"github.com/Visal-Sok/task-tracker/internal/store"
+	"github.com/Visal-Sok/task-tracker/internal/tracker"
 )
 
 const history = `Index of notes on shipped, closed or parked work. See [release state](project_prod.md).

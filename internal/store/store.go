@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"tt/internal/task"
+	"github.com/Visal-Sok/task-tracker/internal/task"
 )
 
 // idRe is a valid id; checking it keeps an id from naming a path outside

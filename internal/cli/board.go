@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"sort"
 
-	"tt/internal/store"
-	"tt/internal/task"
+	"github.com/Visal-Sok/task-tracker/internal/store"
+	"github.com/Visal-Sok/task-tracker/internal/task"
 )
 
 // epicOf returns the epic an item belongs to ("" when none).

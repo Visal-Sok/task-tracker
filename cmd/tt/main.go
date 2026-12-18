@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"tt/internal/cli"
+	"github.com/Visal-Sok/task-tracker/internal/cli"
 )
 
 func main() {

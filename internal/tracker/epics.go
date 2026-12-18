@@ -5,9 +5,9 @@ import (
 	"strings"
 	"time"
 
-	"tt/internal/config"
-	"tt/internal/store"
-	"tt/internal/task"
+	"github.com/Visal-Sok/task-tracker/internal/config"
+	"github.com/Visal-Sok/task-tracker/internal/store"
+	"github.com/Visal-Sok/task-tracker/internal/task"
 )
 
 func closed(status string) bool {

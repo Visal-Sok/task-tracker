@@ -11,10 +11,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"tt/internal/config"
-	"tt/internal/store"
-	"tt/internal/task"
-	"tt/internal/tracker"
+	"github.com/Visal-Sok/task-tracker/internal/config"
+	"github.com/Visal-Sok/task-tracker/internal/store"
+	"github.com/Visal-Sok/task-tracker/internal/task"
+	"github.com/Visal-Sok/task-tracker/internal/tracker"
 )
 
 const workflow = `tt tracks epics (features), tasks and subtasks per project as markdown files under ~/.task-tracker/<project>/ (plain files, greppable).

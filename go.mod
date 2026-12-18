@@ -1,4 +1,4 @@
-module tt
+module github.com/Visal-Sok/task-tracker
 
 go 1.27.3
 

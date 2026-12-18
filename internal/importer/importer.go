@@ -10,7 +10,7 @@ import (
 	"regexp"
 	"strings"
 
-	"tt/internal/tracker"
+	"github.com/Visal-Sok/task-tracker/internal/tracker"
 )
 
 // Entry is one note to import.

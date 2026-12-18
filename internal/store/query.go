@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"tt/internal/task"
+	"github.com/Visal-Sok/task-tracker/internal/task"
 )
 
 // Filter selects items; zero fields match everything.
