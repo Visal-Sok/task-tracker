@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -378,5 +379,94 @@ func TestImportCommand(t *testing.T) {
 	}
 	if out := e.ok(e.proj, args...); !strings.Contains(out, "imported 0") {
 		t.Fatalf("re-import %q", out)
+	}
+}
+
+func TestStatusJSONSnapshot(t *testing.T) {
+	e := newEnv(t)
+	e.init()
+	e.ok(e.proj, "add", "Pick zone", "--epic")
+	e.ok(e.proj, "add", "Todo task", "--parent", "wms-1")
+	e.ok(e.proj, "add", "Doing task", "--parent", "wms-1")
+	e.ok(e.proj, "add", "Loose", "--tag", "chore")
+	e.ok(e.proj, "add", "Finished", "--parent", "wms-1")
+	claim := strings.TrimSpace(e.ok(e.proj, "claim", "wms-3"))
+	e.ok(e.proj, "done", "wms-5")
+
+	var s struct {
+		Counts struct{ Todo, Doing int } `json:"counts"`
+		Doing  []struct {
+			ID, Project, Title, Epic, Path string
+			EpicTitle                      string `json:"epic_title"`
+			ClaimedBy                      string `json:"claimed_by"`
+			ClaimedAt                      string `json:"claimed_at"`
+		} `json:"doing"`
+		Epics []struct {
+			ID, Status          string
+			Done, Total, Active int
+		} `json:"epics"`
+		Recent []struct{ ID, Finished, Epic string } `json:"recent"`
+	}
+	out := e.ok(e.proj, "status", "--json")
+	if err := json.Unmarshal([]byte(out), &s); err != nil {
+		t.Fatalf("not json: %v\n%s", err, out)
+	}
+	if s.Counts.Todo != 2 || s.Counts.Doing != 1 { // wms-2, wms-4; epics are not counted
+		t.Fatalf("counts %+v", s.Counts)
+	}
+	if len(s.Doing) != 1 || s.Doing[0].ID != "wms-3" || s.Doing[0].Epic != "wms-1" ||
+		s.Doing[0].EpicTitle != "Pick zone" || s.Doing[0].ClaimedBy != claim ||
+		s.Doing[0].ClaimedAt == "" || s.Doing[0].Project != "wms" || s.Doing[0].Path == "" {
+		t.Fatalf("doing %+v", s.Doing)
+	}
+	if len(s.Epics) != 1 || s.Epics[0].ID != "wms-1" || s.Epics[0].Done != 1 || s.Epics[0].Total != 3 || s.Epics[0].Active != 1 {
+		t.Fatalf("epics %+v", s.Epics)
+	}
+	if len(s.Recent) != 1 || s.Recent[0].ID != "wms-5" || s.Recent[0].Finished == "" || s.Recent[0].Epic != "wms-1" {
+		t.Fatalf("recent %+v", s.Recent)
+	}
+}
+
+func TestStatusAllIgnoresCwdProject(t *testing.T) {
+	e := newEnv(t)
+	e.init()
+	other := filepath.Join(filepath.Dir(e.proj), "ocpp")
+	os.MkdirAll(other, 0o755)
+	e.ok(other, "init")
+	e.ok(e.proj, "add", "W", "--tag", "chore")
+	e.ok(other, "add", "O", "--tag", "chore")
+	e.ok(e.proj, "claim", "wms-1")
+	e.ok(other, "claim", "ocpp-1")
+	if out := e.ok(e.proj, "status", "--json"); strings.Contains(out, `"ocpp-1"`) {
+		t.Fatalf("cwd project should scope status:\n%s", out)
+	}
+	out := e.ok(e.proj, "status", "--json", "--all")
+	if !strings.Contains(out, `"ocpp-1"`) || !strings.Contains(out, `"wms-1"`) {
+		t.Fatalf("--all should list every project:\n%s", out)
+	}
+}
+
+func TestStatusTextListsWorkInFlight(t *testing.T) {
+	e := newEnv(t)
+	e.init()
+	e.ok(e.proj, "add", "Pick zone", "--epic")
+	e.ok(e.proj, "add", "Doing task", "--parent", "wms-1")
+	claim := strings.TrimSpace(e.ok(e.proj, "claim", "wms-2"))
+	out := e.ok(e.proj, "status")
+	if !strings.Contains(out, "wms-2") || !strings.Contains(out, claim) || !strings.Contains(out, "wms-1") || !strings.Contains(out, "0/1") {
+		t.Fatalf("status text:\n%s", out)
+	}
+}
+
+func TestStatusRecentIncludesClosedEpics(t *testing.T) {
+	e := newEnv(t)
+	e.init()
+	e.ok(e.proj, "add", "Pick zone", "--epic")
+	sum := filepath.Join(e.proj, "sum.md")
+	os.WriteFile(sum, []byte("shipped"), 0o644)
+	e.ok(e.proj, "done", "wms-1", "--summary-file", sum)
+	out := e.ok(e.proj, "status", "--json")
+	if !strings.Contains(out, `"recent": [`) || !strings.Contains(out[strings.Index(out, `"recent"`):], `"wms-1"`) {
+		t.Fatalf("closed epic missing from recent:\n%s", out)
 	}
 }

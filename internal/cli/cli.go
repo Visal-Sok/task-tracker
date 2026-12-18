@@ -42,6 +42,7 @@ const usage = `usage: tt <command> [args]
   find "text" [-p]                  search titles, tags and bodies, archive included
   show <id>                         print an item and its children
   board [-p]                        todo / doing / done by epic
+  status [-p | --all] [--json]      work in flight and open epics (--json: full snapshot)
   summary <epic>                    draft a summary from the epic's tasks
   archive [-p] [--days 30]          archive standalone done tasks older than N days
   push <id>   sync                  push one item to Jira / retry pending pushes
@@ -129,6 +130,8 @@ func (a *app) dispatch(cmd string, args []string) error {
 		return a.cmdFind(args)
 	case "show":
 		return a.cmdShow(args)
+	case "status":
+		return a.cmdSnapshot(args)
 	case "board":
 		return a.cmdBoard(args)
 	case "summary":
